@@ -1,0 +1,39 @@
+---
+title: "Statistical Hypothesis Testing"
+subtitle: "Medical Insurance Cost Analysis and Prediction Using R"
+format:
+  html:
+    theme: cosmo
+    toc: true
+---
+
+# Statistical Hypothesis Testing
+
+Two formal hypothesis tests were conducted at a significance level of $\alpha = 0.05$.
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+data_path <- if (file.exists("../output/insurance_cleaned.csv")) "../output/insurance_cleaned.csv" else "output/insurance_cleaned.csv"
+insurance <- read.csv(data_path, stringsAsFactors = TRUE)
+```
+
+## 1. Test 1: Independent Two-Sample Welch t-Test (Smokers vs Non-Smokers)
+
+- **Null Hypothesis ($H_0$):** $\mu_{\text{smoker}} = \mu_{\text{non-smoker}}$ (Mean charges between smokers and non-smokers are equal).
+- **Alternative Hypothesis ($H_1$):** $\mu_{\text{smoker}} \neq \mu_{\text{non-smoker}}$ (Mean charges between smokers and non-smokers differ significantly).
+- **Test Statistic ($t$):** $-32.7423$
+- **Degrees of Freedom ($df$):** $311.88$
+- **P-Value:** $p = 6.262 \times 10^{-103} < 2.2 \times 10^{-16}$
+- **95% Confidence Interval:** $[-\$25,028.35, -\$22,190.79]$
+- **Statistical Decision:** Reject $H_0$.
+- **Conclusion:** Smoking status has a statistically significant and substantial impact on medical charges. Smokers pay an estimated average surcharge of **+\$23,609.57**.
+
+## 2. Test 2: Kruskal-Wallis Test (Charges Across Geographic Regions)
+
+- **Null Hypothesis ($H_0$):** The median distribution of insurance charges is identical across all four regions ($\theta_{\text{NE}} = \theta_{\text{NW}} = \theta_{\text{SE}} = \theta_{\text{SW}}$).
+- **Alternative Hypothesis ($H_1$):** At least one geographic region has a significantly different distribution of charges.
+- **Test Statistic ($\chi^2$):** $4.6225$
+- **Degrees of Freedom ($df$):** $3$
+- **P-Value:** $p = 0.2016$
+- **Statistical Decision:** Fail to Reject $H_0$.
+- **Conclusion:** There is no statistically significant difference in median healthcare charges across the four US regions at $\alpha = 0.05$.

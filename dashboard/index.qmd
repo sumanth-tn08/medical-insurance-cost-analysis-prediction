@@ -1,0 +1,1609 @@
+---
+title: "Medical Insurance Cost Analysis & Prediction"
+subtitle: "B.Tech CSE Data Analytics Academic Project | R & Quarto Dashboard"
+format: 
+  dashboard:
+    theme: cosmo
+    orientation: rows
+    scrolling: true
+    nav-buttons:
+      - icon: github
+        href: https://github.com
+---
+
+```{=html}
+<style>
+/* Modern Professional UI Overrides */
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background-color: #f8fafc;
+  color: #1e293b;
+}
+
+/* Card Styling */
+.bslib-card {
+  border-radius: 10px !important;
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.03) !important;
+  background: #ffffff !important;
+  margin-bottom: 16px !important;
+}
+
+.card-header {
+  background-color: #f8fafc !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  font-weight: 600 !important;
+  color: #1e293b !important;
+  font-size: 0.95rem !important;
+  padding: 10px 16px !important;
+}
+
+.card-body {
+  padding: 18px 20px !important;
+  color: #334155 !important;
+  line-height: 1.65 !important;
+}
+
+/* Value Boxes */
+.bslib-value-box {
+  border-radius: 10px !important;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.04) !important;
+  margin-bottom: 16px !important;
+}
+
+.bslib-value-box .value-box-value {
+  font-size: 1.85rem !important;
+  font-weight: 700 !important;
+}
+
+.bslib-value-box .value-box-title {
+  font-size: 0.82rem !important;
+  font-weight: 600 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.04em !important;
+}
+
+/* Tables */
+.table {
+  font-size: 0.88rem !important;
+  margin-bottom: 0 !important;
+}
+
+.table th {
+  background-color: #f1f5f9 !important;
+  color: #1e293b !important;
+  font-weight: 600 !important;
+  border-top: none !important;
+}
+
+/* Prediction Widget */
+.calc-container {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 22px;
+}
+
+.calc-result-box {
+  background: #ffffff;
+  border: 2px solid #2563eb;
+  border-radius: 10px;
+  padding: 20px;
+  text-align: center;
+  box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.1);
+}
+
+.calc-badge {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 5px 14px;
+  border-radius: 20px;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+</style>
+```
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(tidyr)
+  library(ggplot2)
+  library(plotly)
+  library(DT)
+  library(scales)
+})
+
+# Path resolution for standalone or project rendering
+data_dir <- if (file.exists("../output/insurance_cleaned.csv")) ".." else "."
+cleaned_csv <- file.path(data_dir, "output", "insurance_cleaned.csv")
+raw_csv <- file.path(data_dir, "data", "insurance.csv")
+model_rds <- file.path(data_dir, "output", "insurance_model.rds")
+
+# Load raw and cleaned data
+raw_data <- read.csv(raw_csv, stringsAsFactors = FALSE)
+raw_count <- nrow(raw_data)
+
+if (file.exists(cleaned_csv)) {
+  insurance <- read.csv(cleaned_csv, stringsAsFactors = TRUE)
+} else {
+  insurance <- raw_data %>% distinct()
+}
+clean_count <- nrow(insurance)
+dup_count <- raw_count - clean_count
+
+# Ensure factor orders
+insurance$sex <- factor(insurance$sex, levels = c("female", "male"))
+insurance$smoker <- factor(insurance$smoker, levels = c("no", "yes"))
+insurance$region <- factor(insurance$region, levels = c("northeast", "northwest", "southeast", "southwest"))
+
+# Load or fit model
+if (file.exists(model_rds)) {
+  model <- readRDS(model_rds)
+} else {
+  model <- lm(charges ~ age + sex + bmi + children + smoker + region, data = insurance)
+}
+mod_summary <- summary(model)
+```
+
+# Overview {icon="speedometer2"}
+
+## Row
+
+```{r}
+#| content: valuebox
+#| title: "Cleaned Observations"
+list(
+  icon = "people-fill",
+  color = "primary",
+  value = paste0(format(clean_count, big.mark = ","), " Records")
+)
+```
+
+```{r}
+#| content: valuebox
+#| title: "Average Annual Charge"
+list(
+  icon = "currency-dollar",
+  color = "info",
+  value = paste0("$", format(round(mean(insurance$charges)), big.mark = ","))
+)
+```
+
+```{r}
+#| content: valuebox
+#| title: "Smoker Surcharge Factor"
+smoker_factor <- round(mean(insurance$charges[insurance$smoker == "yes"]) / mean(insurance$charges[insurance$smoker == "no"]), 2)
+list(
+  icon = "exclamation-triangle-fill",
+  color = "warning",
+  value = paste0(smoker_factor, "x")
+)
+```
+
+```{r}
+#| content: valuebox
+#| title: "Model Explanatory Power (R²)"
+list(
+  icon = "graph-up-arrow",
+  color = "success",
+  value = paste0(round(mod_summary$r.squared * 100, 1), "%")
+)
+```
+
+## Row
+
+### Executive Analytical Summary {width=58%}
+
+::: {.card-body}
+**Project Scope & Academic Objectives**
+
+This dashboard presents an academic healthcare analytics study investigating demographic, physiological, and behavioral determinants of personal medical insurance costs. Developed using **R (version 4.6)** and **Quarto Dashboards**, the project implements core concepts of the 5th-Semester B.Tech Computer Science and Engineering (CSE) Data Analytics syllabus:
+
+- **Data Integrity & Preprocessing:** Audited **1,338** raw records; confirmed **0** missing values across all variables; identified and removed **1** exact duplicate record (Row 582, identical to Row 196); standardized categorical attributes into factors across **7** features, producing **1,337** validated records.
+- **Exploratory Data Analysis:** Conducted comprehensive parametric and non-parametric evaluations across Age, BMI, Gender, Number of Children, Smoking Status, and Geographic Region using `dplyr` and `tidyr`.
+- **Inferential Hypothesis Testing:** Evaluated cost differentials via **Welch's Two-Sample t-Test** (Smokers vs Non-Smokers, *p* < 2.2 × 10^-16^) and **Kruskal-Wallis Rank-Sum Test** (Regional variance, *p* = 0.2016).
+- **Predictive Modeling:** Built a Multiple Linear Regression model (*R*^2^ = 75.07%, Adjusted *R*^2^ = 74.92%, *p* < 2.2 × 10^-16^) quantifying the exact marginal dollar impact of each demographic factor.
+- **Real-Time Estimation:** Interactive client-side prediction utility and reproducible R scoring pipeline.
+:::
+
+### Key Findings Snapshot {width=42%}
+
+::: {.card-body}
+* **Smoking is the Dominant Cost Driver:** Smokers incur an average annual medical charge of **\$32,050.23**, compared to **\$8,440.66** for non-smokers—a statistically significant surcharge of **+\$23,609.57** (*p* < 2.2 × 10^-16^).
+* **Compounding BMI & Smoking Interaction:** While higher BMI gradually increases costs for non-smokers, for smokers with BMI ≥ 30, costs surge exponentially into the **\$30,000 – \$60,000+** tier.
+* **Age Drives Predictable Cost Escalation:** Each year of age is associated with an average increase of **+\$256.76** in annual premiums (*p* < 2.2 × 10^-16^).
+* **Region Shows Negligible Direct Effect:** Across the four US zones, median charges do not differ significantly (*p* = 0.2016).
+* **Gender is Statistically Invariant:** After controlling for BMI, smoking, and age, gender differences are not statistically significant (*p* = 0.698).
+:::
+
+## Row
+
+### Patient Cohort Composition by Smoking Status {width=50%}
+
+```{r}
+p_smk_donut <- plot_ly(
+  insurance,
+  labels = ~ifelse(smoker == "yes", "Smoker (N=274)", "Non-Smoker (N=1,063)"),
+  type = 'pie',
+  hole = 0.55,
+  marker = list(colors = c("#2563eb", "#ef4444"))
+) %>% layout(
+  title = list(text = "Smoking Status Breakdown (N = 1,337)", font = list(size = 14, color = "#1e293b")),
+  height = 320,
+  margin = list(t = 40, b = 20, l = 20, r = 20),
+  legend = list(orientation = "h", x = 0.15, y = -0.1)
+)
+p_smk_donut
+```
+
+### Geographic Distribution of Policyholders {width=50%}
+
+```{r}
+p_reg_donut <- plot_ly(
+  insurance,
+  labels = ~tools::toTitleCase(as.character(region)),
+  type = 'pie',
+  hole = 0.55,
+  marker = list(colors = c("#60a5fa", "#3b82f6", "#2563eb", "#1d4ed8"))
+) %>% layout(
+  title = list(text = "Regional Distribution (4 US Zones)", font = list(size = 14, color = "#1e293b")),
+  height = 320,
+  margin = list(t = 40, b = 20, l = 20, r = 20),
+  legend = list(orientation = "h", x = 0.05, y = -0.1)
+)
+p_reg_donut
+```
+
+# Dataset Explorer {icon="table"}
+
+## Row
+
+### Medical Insurance Dataset Architecture {width=100%}
+
+::: {.card-body}
+The dataset contains **1,337 validated patient records** (deduplicated from 1,338 original rows) across **7 analytical attributes**:
+
+| Attribute | Data Type | Description | Values / Clinical Range |
+|:---|:---|:---|:---|
+| **age** | Integer | Age of primary beneficiary | 18 – 64 years (Mean: 39.22 years) |
+| **sex** | Factor | Biological sex of beneficiary | `female` (49.51%), `male` (50.49%) |
+| **bmi** | Numeric | Body Mass Index (weight in kg / height in m^2^) | 15.96 – 53.13 kg/m^2^ (Mean: 30.66) |
+| **children** | Integer | Number of dependent children/dependents covered | 0 – 5 dependents |
+| **smoker** | Factor | Habitual tobacco smoking status | `no` (79.51%), `yes` (20.49%) |
+| **region** | Factor | Beneficiary's residential area in the US | `northeast`, `northwest`, `southeast`, `southwest` |
+| **charges** | Numeric | Individual medical costs billed annually | \$1,121.87 – \$63,770.43 (Mean: \$13,279.12) |
+:::
+
+## Row
+
+### Interactive Policyholder Records Table {width=100%}
+
+```{r}
+datatable(
+  insurance,
+  filter = 'top',
+  rownames = FALSE,
+  colnames = c("Age", "Sex", "BMI", "Children", "Smoker", "Region", "Charges ($)"),
+  options = list(
+    pageLength = 12,
+    autoWidth = TRUE,
+    dom = 'Bfrtip',
+    scrollX = TRUE
+  )
+) %>%
+  formatCurrency('charges', currency = "$", digits = 2) %>%
+  formatRound('bmi', digits = 2)
+```
+
+# Data Cleaning {icon="clipboard-check"}
+
+## Row
+
+```{r}
+#| content: valuebox
+#| title: "Missing Values"
+list(
+  icon = "check-circle-fill",
+  color = "success",
+  value = "0 Missing (0.0%)"
+)
+```
+
+```{r}
+#| content: valuebox
+#| title: "Duplicate Records"
+list(
+  icon = "files",
+  color = "warning",
+  value = "1 Removed (Row 582)"
+)
+```
+
+```{r}
+#| content: valuebox
+#| title: "Factor Standardizations"
+list(
+  icon = "tags-fill",
+  color = "info",
+  value = "3 Categorical Features"
+)
+```
+
+```{r}
+#| content: valuebox
+#| title: "Final Validated Dataset"
+list(
+  icon = "database-check",
+  color = "primary",
+  value = paste0(format(clean_count, big.mark = ","), " Records")
+)
+```
+
+## Row
+
+### Audit 1: Missing Value & Data Completeness Analysis {width=50%}
+
+::: {.card-body}
+In accordance with academic data cleaning standards, every attribute was systematically audited for null values, `NA` flags, empty strings, and out-of-range anomalies using `colSums(is.na(data))`.
+
+| Variable | Missing Count | % Missing | Audit Verdict |
+|:---|:---:|:---:|:---|
+| **age** | 0 | 0.00% | Verified Complete |
+| **sex** | 0 | 0.00% | Verified Complete |
+| **bmi** | 0 | 0.00% | Verified Complete |
+| **children** | 0 | 0.00% | Verified Complete |
+| **smoker** | 0 | 0.00% | Verified Complete |
+| **region** | 0 | 0.00% | Verified Complete |
+| **charges** | 0 | 0.00% | Verified Complete |
+
+> **Ethical Preprocessing Note:** No synthetic data was invented and no missing values were imputed, because the original dataset is 100% complete across all 1,338 observations.
+:::
+
+### Audit 2: Duplicate Record Detection and Deduplication {width=50%}
+
+::: {.card-body}
+An exact duplicate record analysis was executed using `duplicated(df)`. A single duplicate record was identified and removed to prevent biased variance estimation and overfitting:
+
+**Duplicate Row Details (Row Index 582 duplicate of Row 196):**
+
+| Row ID | Age | Sex | BMI | Children | Smoker | Region | Charges |
+|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **196** (Original) | 19 | male | 30.59 | 0 | no | northwest | \$1,639.56 |
+| **582** (Duplicate) | 19 | male | 30.59 | 0 | no | northwest | \$1,639.56 |
+
+**Cleaning Summary:**
+- Original dataset dimensions: **1,338 records × 7 columns**.
+- Duplicate rows removed: **1 row** (Row 582).
+- Cleaned dataset dimensions: **1,337 records × 7 columns**.
+- Cleaned dataset exported to: `output/insurance_cleaned.csv`.
+- Categorical attributes (`sex`, `smoker`, `region`) converted to standard R `factor` data types via `dplyr::mutate()`.
+:::
+
+# Exploratory Analysis {icon="bar-chart-line"}
+
+## Row
+
+### Descriptive Statistics for Numerical Features {width=55%}
+
+```{r}
+num_stats <- data.frame(
+  Feature = c("Age (years)", "BMI (kg/m²)", "Children (count)", "Charges ($)"),
+  Count = c(1337, 1337, 1337, 1337),
+  Mean = c(39.22, 30.66, 1.10, 13279.12),
+  Median = c(39.00, 30.40, 1.00, 9386.16),
+  SD = c(14.04, 6.10, 1.21, 12110.36),
+  Min = c(18.00, 15.96, 0.00, 1121.87),
+  Q1 = c(27.00, 26.29, 0.00, 4746.34),
+  Q3 = c(51.00, 34.70, 2.00, 16657.72),
+  Max = c(64.00, 53.13, 5.00, 63770.43),
+  IQR = c(24.00, 8.41, 2.00, 11911.37)
+)
+
+datatable(
+  num_stats,
+  rownames = FALSE,
+  options = list(dom = 't', paging = FALSE, autoWidth = TRUE)
+) %>%
+  formatRound(c("Mean", "Median", "SD", "Min", "Q1", "Q3", "Max", "IQR"), digits = 2)
+```
+
+### Bivariate Cost Breakdown: Smoker vs Non-Smoker {width=45%}
+
+```{r}
+smk_breakdown <- data.frame(
+  Cohort = c("Non-Smokers", "Smokers", "Smoker Surcharge"),
+  Sample_Size = c("1,063 (79.5%)", "274 (20.5%)", "N/A"),
+  Mean_Charge = c("$8,440.66", "$32,050.23", "+$23,609.57"),
+  Median_Charge = c("$7,345.73", "$34,456.35", "+$27,110.62"),
+  Std_Dev = c("$5,992.97", "$11,541.55", "Unequal Variance"),
+  IQR = c("$7,374.14", "$20,192.96", "+$12,818.82")
+)
+
+knitr::kable(
+  smk_breakdown, 
+  col.names = c("Cohort", "Sample Size", "Mean Charge", "Median Charge", "Std. Dev.", "IQR")
+)
+```
+
+## Row
+
+### Charges Across Age Groups {width=50%}
+
+```{r}
+insurance$age_bracket <- cut(insurance$age, breaks = c(17, 29, 44, 54, 65), labels = c("18-29", "30-44", "45-54", "55-64"))
+p_age_box <- ggplot(insurance, aes(x = age_bracket, y = charges, fill = age_bracket)) +
+  geom_boxplot(alpha = 0.75, outlier.size = 1) +
+  stat_summary(fun = mean, geom = "point", shape = 18, size = 3, color = "#1e293b") +
+  scale_y_continuous(labels = scales::dollar_format()) +
+  scale_fill_brewer(palette = "Blues") +
+  labs(
+    x = "Age Tier (Years)", 
+    y = "Annual Charges (USD)"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(legend.position = "none")
+ggplotly(p_age_box, height = 340)
+```
+
+### Charges Across Clinical BMI Categories {width=50%}
+
+```{r}
+insurance$bmi_tier <- cut(insurance$bmi, breaks = c(0, 18.5, 24.9, 29.9, Inf),
+                          labels = c("Underweight", "Normal", "Overweight", "Obese (30+)"))
+p_bmi_box <- ggplot(insurance, aes(x = bmi_tier, y = charges, fill = bmi_tier)) +
+  geom_boxplot(alpha = 0.75, outlier.size = 1) +
+  stat_summary(fun = mean, geom = "point", shape = 18, size = 3, color = "#1e293b") +
+  scale_y_continuous(labels = scales::dollar_format()) +
+  scale_fill_brewer(palette = "Blues") +
+  labs(
+    x = "Clinical BMI Category", 
+    y = "Annual Charges (USD)"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(legend.position = "none")
+ggplotly(p_bmi_box, height = 340)
+```
+
+## Row
+
+### Covariance & Correlation Analysis {width=100%}
+
+::: {.card-body}
+#### Parametric Association Analysis (Age, BMI, Children, Charges)
+
+| Feature Pair | Covariance | Pearson Correlation (*r*) | Association Strength & Direction |
+|:---|:---:|:---:|:---|
+| **Age & Charges** | **50,736.83** | **+0.2983** | Moderate positive linear relationship |
+| **BMI & Charges** | **14,657.63** | **+0.1984** | Weak-to-moderate positive linear relationship |
+| **Children & Charges** | **983.88** | **+0.0674** | Slight positive linear relationship |
+| **Age & BMI** | **9.37** | **+0.1093** | Very weak positive association |
+| **Age & Children** | **0.70** | **+0.0415** | Near-zero linear association |
+| **BMI & Children** | **0.09** | **+0.0128** | Negligible linear association |
+:::
+
+# Visualizations {icon="graph-up"}
+
+## Row
+
+### Age vs. Insurance Charges {width=50%}
+
+```{r}
+p_age_scat <- ggplot(insurance, aes(x = age, y = charges, color = smoker,
+                                    text = paste0("Age: ", age, "\nCharges: $", round(charges, 2),
+                                                  "\nSmoker: ", smoker, "\nBMI: ", round(bmi, 1)))) +
+  geom_point(alpha = 0.65, size = 2) +
+  geom_smooth(method = "lm", se = FALSE, linewidth = 1) +
+  scale_color_manual(values = c("no" = "#2563eb", "yes" = "#ef4444"),
+                     name = "Smoking Status", labels = c("Non-Smoker", "Smoker")) +
+  scale_y_continuous(labels = scales::dollar_format()) +
+  labs(
+    x = "Age (Years)", 
+    y = "Annual Charges (USD)"
+  ) +
+  theme_minimal(base_size = 11)
+ggplotly(p_age_scat, tooltip = "text", height = 360)
+```
+
+### BMI vs. Insurance Charges (Smoker Interaction) {width=50%}
+
+```{r}
+p_bmi_scat <- ggplot(insurance, aes(x = bmi, y = charges, color = smoker,
+                                    text = paste0("BMI: ", round(bmi, 2), "\nCharges: $", round(charges, 2),
+                                                  "\nSmoker: ", smoker, "\nAge: ", age))) +
+  geom_point(alpha = 0.65, size = 2) +
+  geom_smooth(method = "lm", se = FALSE, linewidth = 1) +
+  geom_vline(xintercept = 30, linetype = "dashed", color = "#64748b") +
+  scale_color_manual(values = c("no" = "#2563eb", "yes" = "#ef4444"),
+                     name = "Smoking Status", labels = c("Non-Smoker", "Smoker")) +
+  scale_y_continuous(labels = scales::dollar_format()) +
+  labs(
+    x = "Body Mass Index (kg/m²)", 
+    y = "Annual Charges (USD)"
+  ) +
+  theme_minimal(base_size = 11)
+ggplotly(p_bmi_scat, tooltip = "text", height = 360)
+```
+
+## Row
+
+### Distribution of Annual Charges {width=33%}
+
+```{r}
+p_chg_hist <- ggplot(insurance, aes(x = charges)) +
+  geom_histogram(binwidth = 3000, fill = "#3b82f6", color = "white", alpha = 0.85) +
+  geom_vline(aes(xintercept = mean(charges)), color = "#ef4444", linewidth = 1) +
+  geom_vline(aes(xintercept = median(charges)), color = "#0d9488", linetype = "dashed", linewidth = 1) +
+  scale_x_continuous(labels = scales::dollar_format()) +
+  labs(
+    title = "Charges Distribution (Right-Skewed)",
+    x = "Charges (USD)", 
+    y = "Patient Count"
+  ) +
+  theme_minimal(base_size = 11)
+ggplotly(p_chg_hist, height = 320)
+```
+
+### BMI Distribution & Clinical Cutoffs {width=33%}
+
+```{r}
+p_bmi_hist <- ggplot(insurance, aes(x = bmi)) +
+  geom_histogram(binwidth = 2, fill = "#2563eb", color = "white", alpha = 0.85) +
+  geom_vline(xintercept = 30, color = "#ef4444", linetype = "dashed", linewidth = 1) +
+  labs(
+    title = "BMI Distribution (Mean: 30.66)",
+    x = "BMI (kg/m²)", 
+    y = "Patient Count"
+  ) +
+  theme_minimal(base_size = 11)
+ggplotly(p_bmi_hist, height = 320)
+```
+
+### Feature Correlation Matrix Heatmap {width=34%}
+
+```{r}
+num_mat <- data.frame(
+  Age = insurance$age,
+  BMI = insurance$bmi,
+  Children = insurance$children,
+  Smoker = ifelse(insurance$smoker == "yes", 1, 0),
+  Charges = insurance$charges
+)
+c_mat <- round(cor(num_mat), 2)
+c_df <- as.data.frame(as.table(c_mat))
+names(c_df) <- c("V1", "V2", "Corr")
+
+p_heat <- ggplot(c_df, aes(x = V1, y = V2, fill = Corr)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = sprintf("%.2f", Corr)), fontface = "bold", size = 3.5) +
+  scale_fill_gradient2(low = "#ef4444", mid = "#f8fafc", high = "#1d4ed8", limits = c(-1, 1), name = "Pearson (r)") +
+  labs(
+    title = "Correlation Heatmap (Smoking r = 0.79)",
+    x = "", 
+    y = ""
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+ggplotly(p_heat, height = 320)
+```
+
+# Hypothesis Testing {icon="calculator"}
+
+## Row
+
+### Test 1: Independent Two-Sample Welch t-Test (Smokers vs Non-Smokers) {width=100%}
+
+::: {.card-body}
+#### Hypothesis Formulation
+* **Null Hypothesis (H~0~):** There is no significant difference in the true mean medical charges between smokers and non-smokers (&mu;~smoker~ = &mu;~non-smoker~).
+* **Alternative Hypothesis (H~1~):** There is a statistically significant difference in the true mean medical charges between smokers and non-smokers (&mu;~smoker~ &ne; &mu;~non-smoker~).
+* **Significance Level (&alpha;):** 0.05
+
+#### Test Results Summary
+
+| Parameter | Observed Value | Interpretation |
+|:---|:---|:---|
+| **Non-Smoker Mean (&mu;~1~)** | **\$8,440.66** (N = 1,063, SD = \$5,992.97) | Baseline medical cost cohort |
+| **Smoker Mean (&mu;~2~)** | **\$32,050.23** (N = 274, SD = \$11,541.55) | High-risk healthcare cohort |
+| **Mean Cost Difference** | **-\$23,609.57** | Smokers pay 3.80× more on average |
+| **Variance Ratio (F)** | F = 0.2696, *p* < 2.2 × 10^-16^ | Variances unequal &rarr; Welch's t-test applied |
+| **Test Statistic (t)** | **t = -32.742** | Extreme negative t-ratio |
+| **Degrees of Freedom (df)** | **df = 311.88** | Satterthwaite adjustment for heteroscedasticity |
+| **P-Value (p)** | **p = 6.262 × 10^-103^ (*p* < 2.2 × 10^-16^)** | Far below &alpha; = 0.05 threshold |
+| **95% Confidence Interval** | **[-\$25,028.35, -\$22,190.79]** | Excludes zero with wide margin |
+| **Statistical Decision** | **REJECT NULL HYPOTHESIS (H~0~)** | Statistically definitive result |
+
+**Academic Conclusion:**
+There is overwhelming empirical evidence to reject H~0~. Smoking status is the most impactful demographic predictor of personal healthcare expenditures, inflicting an estimated average annual surcharge of **+\$23,609.57** per individual.
+:::
+
+## Row
+
+### Test 2: Kruskal-Wallis Non-Parametric Test (Charges Across Geographic Regions) {width=100%}
+
+::: {.card-body}
+#### Hypothesis Formulation
+* **Null Hypothesis (H~0~):** The distribution (median) of medical insurance charges is identical across all four US geographic regions (&theta;~NE~ = &theta;~NW~ = &theta;~SE~ = &theta;~SW~).
+* **Alternative Hypothesis (H~1~):** At least one geographic region has a significantly different distribution of charges.
+* **Significance Level (&alpha;):** 0.05
+
+#### Regional Distribution Breakdown
+
+| Region | Sample Size (N) | Median Charges | Mean Charges | Standard Deviation |
+|:---|:---:|:---:|:---:|:---:|
+| **Northeast** | 324 | \$10,057.65 | \$13,406.38 | \$11,255.80 |
+| **Northwest** | 324 | \$8,976.98 | \$12,450.84 | \$11,073.13 |
+| **Southeast** | 364 | \$9,294.13 | \$14,735.41 | \$13,971.10 |
+| **Southwest** | 325 | \$8,798.59 | \$12,346.94 | \$11,557.18 |
+
+#### Test Statistics & Conclusion
+
+| Parameter | Observed Value | Academic Interpretation |
+|:---|:---|:---|
+| **Test Applied** | **Kruskal-Wallis Rank Sum Test** | Non-parametric test robust to charge skewness |
+| **Chi-Squared Statistic (&chi;^2^)** | **&chi;^2^ = 4.6225** | Low rank variance across groups |
+| **Degrees of Freedom (df)** | **df = 3** | 4 regions - 1 |
+| **P-Value (p)** | **p = 0.2016** | Exceeds &alpha; = 0.05 threshold |
+| **Statistical Decision** | **FAIL TO REJECT NULL HYPOTHESIS (H~0~)** | Insufficient evidence of difference |
+
+**Academic Conclusion:**
+Because the *p*-value (0.2016 > 0.05), we fail to reject H~0~. There is no statistically significant difference in median healthcare charges across the four US geographic regions. Once clinical characteristics (smoking, age, BMI) are accounted for, regional geography is not a primary cost determinant.
+:::
+
+# Regression Analysis {icon="clipboard-data"}
+
+## Row
+
+```{r}
+#| content: valuebox
+#| title: "Multiple R²"
+list(
+  icon = "check2-square",
+  color = "primary",
+  value = paste0(round(mod_summary$r.squared * 100, 2), "%")
+)
+```
+
+```{r}
+#| content: valuebox
+#| title: "Adjusted R²"
+list(
+  icon = "sliders",
+  color = "info",
+  value = paste0(round(mod_summary$adj.r.squared * 100, 2), "%")
+)
+```
+
+```{r}
+#| content: valuebox
+#| title: "Root Mean Sq. Error (RMSE)"
+rmse_val <- sqrt(mean(residuals(model)^2))
+list(
+  icon = "bullseye",
+  color = "warning",
+  value = paste0("$", format(round(rmse_val, 2), big.mark = ","))
+)
+```
+
+```{r}
+#| content: valuebox
+#| title: "Overall Model p-value"
+list(
+  icon = "award",
+  color = "success",
+  value = "< 2.2e-16"
+)
+```
+
+## Row
+
+### Multiple Linear Regression Coefficients Table {width=55%}
+
+```{r}
+coefs <- as.data.frame(mod_summary$coefficients)
+names(coefs) <- c("Estimate", "Std_Error", "t_value", "p_value")
+ci <- confint(model)
+coefs$CI_95 <- paste0("[", round(ci[, 1], 1), ", ", round(ci[, 2], 1), "]")
+coefs$Sig <- cut(coefs$p_value, breaks = c(-Inf, 0.001, 0.01, 0.05, 0.1, Inf),
+                 labels = c("***", "**", "*", ".", "NS"))
+
+datatable(
+  coefs,
+  rownames = c("Intercept", "Age (years)", "Sex (Male)", "BMI (kg/m²)", "Children (count)",
+               "Smoker (Yes)", "Region (Northwest)", "Region (Southeast)", "Region (Southwest)"),
+  options = list(dom = 't', paging = FALSE, autoWidth = TRUE)
+) %>%
+  formatRound(c("Estimate", "Std_Error", "t_value"), digits = 2) %>%
+  formatSignif("p_value", digits = 3)
+```
+
+### Actual vs. Predicted Charges Diagnostic {width=45%}
+
+```{r}
+eval_data <- data.frame(
+  Actual = insurance$charges,
+  Predicted = predict(model, insurance),
+  Smoker = insurance$smoker
+)
+
+p_reg_diag <- ggplot(eval_data, aes(x = Actual, y = Predicted, color = Smoker)) +
+  geom_point(alpha = 0.5, size = 1.8) +
+  geom_abline(slope = 1, intercept = 0, color = "#1e293b", linetype = "dashed", linewidth = 1) +
+  scale_color_manual(values = c("no" = "#2563eb", "yes" = "#ef4444"), labels = c("Non-Smoker", "Smoker")) +
+  scale_x_continuous(labels = scales::dollar_format()) +
+  scale_y_continuous(labels = scales::dollar_format()) +
+  labs(
+    x = "Actual Annual Charges (USD)", 
+    y = "Predicted Charges (USD)"
+  ) +
+  theme_minimal(base_size = 11)
+ggplotly(p_reg_diag, height = 360)
+```
+
+## Row
+
+### Academic Interpretation of Regression Coefficients {width=100%}
+
+::: {.card-body}
+#### Key Regression Interpretations
+
+1. **Model Goodness of Fit:** The model exhibits strong explanatory power with *R*^2^ = 0.7507 (*F*(8, 1328) = 500, *p* < 2.2 × 10^-16^). Three-quarters (75.07%) of the variance in medical insurance charges is explained by the demographic and lifestyle predictors.
+2. **Smoking Status (&beta; = +\$23,847.33, *p* < 2 × 10^-16^):** Smoking is the single most dominant factor in the model. Holding all other factors constant, an insured smoker costs an estimated **+\$23,847.33** more annually than a non-smoker.
+3. **Body Mass Index (&beta; = +\$339.25, *p* < 2 × 10^-16^):** For every 1-unit increase in BMI, medical charges are expected to rise by **+\$339.25**, holding other attributes constant.
+4. **Beneficiary Age (&beta; = +\$256.76, *p* < 2 × 10^-16^):** Each additional year of life adds an estimated **+\$256.76** to annual insurance costs.
+5. **Dependent Children (&beta; = +\$474.82, *p* = 0.0006):** Each additional child covered on the policy increases estimated annual charges by **+\$474.82**.
+6. **Sex & Region Effects:** Sex (&beta;~male~ = -\$129.48, *p* = 0.698) is not statistically significant. Regional offsets are minimal compared to smoking and BMI.
+:::
+
+# Prediction {icon="lightning-charge"}
+
+## Row
+
+### Interactive Medical Insurance Cost Calculator {width=60%}
+
+```{=html}
+<div class="calc-container">
+  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 18px;">
+    <div>
+      <label style="font-weight: 600; color: #1e293b; display: block; margin-bottom: 6px;">Age (Years): <span id="ageVal" style="color: #2563eb; font-weight: 700;">35</span></label>
+      <input type="range" id="inputAge" min="18" max="75" value="35" step="1" style="width: 100%; cursor: pointer;" oninput="calculateCharge()">
+    </div>
+    <div>
+      <label style="font-weight: 600; color: #1e293b; display: block; margin-bottom: 6px;">BMI (kg/m²): <span id="bmiVal" style="color: #2563eb; font-weight: 700;">28.5</span></label>
+      <input type="range" id="inputBMI" min="15.0" max="55.0" value="28.5" step="0.1" style="width: 100%; cursor: pointer;" oninput="calculateCharge()">
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 14px; margin-bottom: 22px;">
+    <div>
+      <label style="font-weight: 600; color: #1e293b; display: block; margin-bottom: 6px; font-size: 0.88rem;">Biological Sex:</label>
+      <select id="inputSex" style="width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: white;" onchange="calculateCharge()">
+        <option value="female">Female</option>
+        <option value="male" selected>Male</option>
+      </select>
+    </div>
+    <div>
+      <label style="font-weight: 600; color: #1e293b; display: block; margin-bottom: 6px; font-size: 0.88rem;">Smoking Status:</label>
+      <select id="inputSmoker" style="width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-weight: 600; background: white;" onchange="calculateCharge()">
+        <option value="no" selected>No (Non-Smoker)</option>
+        <option value="yes">Yes (Smoker)</option>
+      </select>
+    </div>
+    <div>
+      <label style="font-weight: 600; color: #1e293b; display: block; margin-bottom: 6px; font-size: 0.88rem;">Children Count:</label>
+      <select id="inputChildren" style="width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: white;" onchange="calculateCharge()">
+        <option value="0">0 Children</option>
+        <option value="1" selected>1 Child</option>
+        <option value="2">2 Children</option>
+        <option value="3">3 Children</option>
+        <option value="4">4 Children</option>
+        <option value="5">5 Children</option>
+      </select>
+    </div>
+    <div>
+      <label style="font-weight: 600; color: #1e293b; display: block; margin-bottom: 6px; font-size: 0.88rem;">US Region:</label>
+      <select id="inputRegion" style="width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: white;" onchange="calculateCharge()">
+        <option value="northeast" selected>Northeast</option>
+        <option value="northwest">Northwest</option>
+        <option value="southeast">Southeast</option>
+        <option value="southwest">Southwest</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="calc-result-box">
+    <div style="font-size: 0.82rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.06em;">Estimated Annual Insurance Charge</div>
+    <div id="estCharge" style="font-size: 2.4rem; font-weight: 800; color: #1d4ed8; margin: 6px 0;">$7,046.22</div>
+    <div style="font-size: 0.9rem; color: #475569;">95% Model Prediction Interval: <strong id="predInterval" style="color: #0f172a;">[$0.00 – $18,932.25]</strong></div>
+    <div id="riskBadge" class="calc-badge" style="background: #e2e8f0; color: #334155;">Standard Risk Profile</div>
+  </div>
+</div>
+
+<script>
+function calculateCharge() {
+  const age = parseFloat(document.getElementById('inputAge').value);
+  const bmi = parseFloat(document.getElementById('inputBMI').value);
+  const sex = document.getElementById('inputSex').value;
+  const smoker = document.getElementById('inputSmoker').value;
+  const children = parseInt(document.getElementById('inputChildren').value);
+  const region = document.getElementById('inputRegion').value;
+
+  document.getElementById('ageVal').innerText = age;
+  document.getElementById('bmiVal').innerText = bmi.toFixed(1);
+
+  // Exact multiple linear regression formula from R model
+  let charge = -11936.56;
+  charge += 256.76 * age;
+  charge += 339.25 * bmi;
+  charge += 474.82 * children;
+  if (sex === 'male') charge -= 129.48;
+  if (smoker === 'yes') charge += 23847.33;
+  if (region === 'northwest') charge -= 349.23;
+  if (region === 'southeast') charge -= 1035.27;
+  if (region === 'southwest') charge -= 960.08;
+
+  const est = Math.max(0, charge);
+  const se_pred = 6064.30 * 1.96; // 95% prediction band
+  const lower = Math.max(0, charge - se_pred);
+  const upper = Math.max(0, charge + se_pred);
+
+  document.getElementById('estCharge').innerText = '$' + est.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  document.getElementById('predInterval').innerText = '[$' + lower.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' – $' + upper.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ']';
+
+  const badge = document.getElementById('riskBadge');
+  if (smoker === 'yes') {
+    badge.style.background = '#fee2e2';
+    badge.style.color = '#991b1b';
+    badge.innerText = 'High Risk Profile (Smoker Surcharge Applied)';
+  } else if (bmi >= 30) {
+    badge.style.background = '#ffedd5';
+    badge.style.color = '#9a3412';
+    badge.innerText = 'Elevated Risk Profile (Class I+ Obesity)';
+  } else {
+    badge.style.background = '#dcfce7';
+    badge.style.color = '#166534';
+    badge.innerText = 'Low-to-Moderate Standard Risk Profile';
+  }
+}
+calculateCharge();
+</script>
+```
+
+### R Command-Line Prediction Script Usage {width=40%}
+
+::: {.card-body}
+#### Standalone R Scoring Function
+
+For automated batch scoring, terminal execution, or RStudio console use, the project includes `R/prediction.R`.
+
+```r
+# Load prediction function
+source("R/prediction.R")
+
+# Example 1: Young healthy non-smoker
+predict_insurance_charge(
+  age = 22, sex = "female", bmi = 21.5, 
+  children = 0, smoker = "no", region = "northwest"
+)
+# Estimated Charge: $656.92 [95% PI: $0.00 - $12,593.01]
+
+# Example 2: Middle-aged high-risk smoker
+predict_insurance_charge(
+  age = 45, sex = "male", bmi = 34.2, 
+  children = 2, smoker = "yes", region = "southeast"
+)
+# Estimated Charge: $34,852.44 [95% PI: $22,917.54 - $46,787.33]
+```
+
+**Execute from Terminal:**
+```powershell
+Rscript R/prediction.R
+```
+:::
+
+## Row
+
+### Benchmark Patient Profiles & Model Estimations {width=100%}
+
+```{r}
+benchmarks <- data.frame(
+  Persona = c("Young Healthy Graduate", "Family Head (Non-Smoker)", "High-Risk Obese Smoker", "Active Senior Policyholder"),
+  Age = c(22, 40, 45, 62),
+  Sex = c("Female", "Female", "Male", "Male"),
+  BMI = c(21.5, 24.8, 34.2, 29.1),
+  Kids = c(0, 2, 2, 1),
+  Smoker = c("No", "No", "Yes", "No"),
+  Region = c("Northwest", "Northeast", "Southeast", "Southwest"),
+  Estimated_Charge = c("$656.92", "$7,697.08", "$34,852.44", "$13,240.29"),
+  Prediction_Interval = c("[$0.00 - $12,593.01]", "[$0.00 - $19,622.74]", "[$22,917.54 - $46,787.33]", "[$1,306.90 - $25,173.69]")
+)
+
+knitr::kable(
+  benchmarks,
+  col.names = c("Patient Persona", "Age", "Sex", "BMI", "Kids", "Smoker", "Region", "Estimated Charge", "95% Prediction Interval")
+)
+```
+
+## Row
+
+### Project Conclusion & Academic Limitations {width=100%}
+
+::: {.card-body}
+#### Academic Summary & Ethical Notice
+- **Conclusions:** Lifestyle habits (tobacco smoking) and physiological indicators (BMI) outweigh geographic or demographic attributes in dictating personal healthcare costs. The multiple regression model explains 75.07% of cost variations.
+- **Academic Context:** Developed as an academic practical project for 5th-Semester B.Tech Computer Science & Engineering (Data Analytics).
+- **Educational Disclaimer & Limitations:** This project is conducted strictly for educational and illustrative purposes using a synthetic academic dataset. It does not account for specific medical diagnoses, pre-existing chronic conditions, genetic factors, plan copays, or regional actuarial tables. It is **not** intended for actual commercial insurance underwriting, healthcare pricing, or medical decision-making.
+:::
+
+
+# Cost Intelligence Lab {icon="cpu"}
+
+## Row
+
+```{r}
+#| content: valuebox
+#| title: "Multiple R² (Variance Explained)"
+list(
+  icon = "graph-up-arrow",
+  color = "primary",
+  value = "75.07%"
+)
+```
+
+```{r}
+#| content: valuebox
+#| title: "Adjusted R² (Penalized Fit)"
+list(
+  icon = "sliders2",
+  color = "info",
+  value = "74.92%"
+)
+```
+
+```{r}
+#| content: valuebox
+#| title: "Root Mean Sq. Error (RMSE)"
+list(
+  icon = "bullseye",
+  color = "warning",
+  value = "$6,043.85"
+)
+```
+
+```{r}
+#| content: valuebox
+#| title: "Mean Absolute Error (MAE)"
+list(
+  icon = "check-circle",
+  color = "success",
+  value = "$4,173.49"
+)
+```
+
+## Row
+
+### Customer Cost Categories (Empirical Dataset Distribution) {width=100%}
+
+::: {.card-body}
+#### Four Project-Defined Healthcare Cost Tiers
+
+These categories are established directly from the **empirical distribution quartiles** of the 1,337 policyholders in the cleaned dataset:
+
+| Cost Category | Charge Range (USD) | Empirical Percentile | Beneficiary Count | Clinical & Demographic Profile |
+|:---|:---:|:---:|:---:|:---|
+| <span style="background:#10b981; color:white; padding:3px 8px; border-radius:4px; font-weight:600;">Tier 1: Low Cost Burden</span> | **&le; \$4,746.34** | **0% – 25th Percentile** (At or below Q~1~) | 335 policyholders (25.1%) | Predominantly young (18–35), normal weight (BMI < 25), non-smokers. Baseline routine care. |
+| <span style="background:#3b82f6; color:white; padding:3px 8px; border-radius:4px; font-weight:600;">Tier 2: Moderate Baseline</span> | **\$4,746.34 – \$9,386.16** | **25th – 50th Percentile** (Q~1~ to Median) | 334 policyholders (25.0%) | Typical working-age adults (30–50), overweight or normal BMI, non-smokers with standard families. |
+| <span style="background:#f59e0b; color:white; padding:3px 8px; border-radius:4px; font-weight:600;">Tier 3: Elevated Cost</span> | **\$9,386.16 – \$16,657.72** | **50th – 75th Percentile** (Median to Q~3~) | 334 policyholders (25.0%) | Older policyholders (50–64), individuals with obesity (BMI &ge; 30), non-smokers with multiple dependents. |
+| <span style="background:#ef4444; color:white; padding:3px 8px; border-radius:4px; font-weight:600;">Tier 4: High / Catastrophic</span> | **> \$16,657.72** (Max \$63,770) | **Top 25%** (Above Q~3~) | 334 policyholders (25.0%) | Overwhelmingly tobacco smokers across all age groups and older adults with severe obesity. |
+
+> **Important Academic Disclaimer:** These categories are project-defined academic classifications formulated from sample empirical quartiles. They are designed for data exploration and student coursework, and do not represent official actuarial underwriting tiers or regulatory definitions used by commercial health insurance carriers or governmental healthcare programs.
+:::
+
+## Row
+
+### What-if Scenario Simulator {width=48%}
+
+```{=html}
+<div class="calc-container" style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:20px;">
+  <div style="font-weight:700; color:#1e293b; font-size:1.05rem; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center;">
+    <span>Customer Profile Adjustment</span>
+    <button onclick="resetWhatIf()" style="background:#f1f5f9; border:1px solid #cbd5e1; border-radius:6px; font-size:0.78rem; padding:4px 10px; cursor:pointer; color:#475569;">Reset to Baseline</button>
+  </div>
+
+  <div style="background:#f8fafc; border-radius:8px; padding:12px; margin-bottom:16px; border:1px dashed #cbd5e1; font-size:0.86rem;">
+    <div style="font-weight:600; color:#475569; margin-bottom:4px;">Original Baseline Reference Profile:</div>
+    <div style="color:#0f172a;">Age 35 | Male | BMI 28.5 kg/m² | 1 Child | Non-Smoker | Northwest</div>
+    <div style="color:#2563eb; font-weight:700; margin-top:4px;">Baseline Cost: $6,714.95 (Tier 2: Moderate Baseline)</div>
+  </div>
+
+  <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px;">
+    <div>
+      <label style="font-weight:600; color:#334155; font-size:0.84rem; display:block; margin-bottom:4px;">Modified Age: <span id="wiAgeVal" style="color:#2563eb; font-weight:700;">35</span> yrs</label>
+      <input type="range" id="wiAge" min="18" max="65" value="35" step="1" style="width:100%; cursor:pointer;" oninput="updateWhatIf()">
+    </div>
+    <div>
+      <label style="font-weight:600; color:#334155; font-size:0.84rem; display:block; margin-bottom:4px;">Modified BMI: <span id="wiBmiVal" style="color:#2563eb; font-weight:700;">28.5</span> kg/m²</label>
+      <input type="range" id="wiBmi" min="16.0" max="52.0" value="28.5" step="0.5" style="width:100%; cursor:pointer;" oninput="updateWhatIf()">
+    </div>
+  </div>
+
+  <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px;">
+    <div>
+      <label style="font-weight:600; color:#334155; font-size:0.84rem; display:block; margin-bottom:4px;">Smoking Status:</label>
+      <select id="wiSmoker" style="width:100%; padding:6px 10px; border:1px solid #cbd5e1; border-radius:6px; background:white; font-size:0.86rem;" onchange="updateWhatIf()">
+        <option value="no" selected>No (Non-Smoker)</option>
+        <option value="yes">Yes (Smoker)</option>
+      </select>
+    </div>
+    <div>
+      <label style="font-weight:600; color:#334155; font-size:0.84rem; display:block; margin-bottom:4px;">Children Count:</label>
+      <select id="wiChildren" style="width:100%; padding:6px 10px; border:1px solid #cbd5e1; border-radius:6px; background:white; font-size:0.86rem;" onchange="updateWhatIf()">
+        <option value="0">0 Children</option>
+        <option value="1" selected>1 Child</option>
+        <option value="2">2 Children</option>
+        <option value="3">3 Children</option>
+        <option value="4">4 Children</option>
+        <option value="5">5 Children</option>
+      </select>
+    </div>
+  </div>
+
+  <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:18px;">
+    <div>
+      <label style="font-weight:600; color:#334155; font-size:0.84rem; display:block; margin-bottom:4px;">Biological Sex:</label>
+      <select id="wiSex" style="width:100%; padding:6px 10px; border:1px solid #cbd5e1; border-radius:6px; background:white; font-size:0.86rem;" onchange="updateWhatIf()">
+        <option value="male" selected>Male</option>
+        <option value="female">Female</option>
+      </select>
+    </div>
+    <div>
+      <label style="font-weight:600; color:#334155; font-size:0.84rem; display:block; margin-bottom:4px;">US Region:</label>
+      <select id="wiRegion" style="width:100%; padding:6px 10px; border:1px solid #cbd5e1; border-radius:6px; background:white; font-size:0.86rem;" onchange="updateWhatIf()">
+        <option value="northeast">Northeast</option>
+        <option value="northwest" selected>Northwest</option>
+        <option value="southeast">Southeast</option>
+        <option value="southwest">Southwest</option>
+      </select>
+    </div>
+  </div>
+
+  <div style="background:#f8fafc; border:2px solid #2563eb; border-radius:8px; padding:16px; text-align:center;">
+    <div style="font-size:0.80rem; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.04em;">Simulated Policyholder Estimate</div>
+    <div id="wiEstCost" style="font-size:2.1rem; font-weight:800; color:#1d4ed8; margin:4px 0;">$6,714.95</div>
+    <div id="wiNetDelta" style="font-size:0.95rem; font-weight:700; color:#64748b; margin-bottom:6px;">Net Delta: $0.00 (0.00%)</div>
+    <div id="wiTierBadge" style="display:inline-block; padding:4px 12px; border-radius:20px; font-size:0.82rem; font-weight:600; background:#3b82f6; color:white;">Tier 2: Moderate Baseline</div>
+  </div>
+</div>
+```
+
+### Linear Regression Cost Impact Breakdown {width=52%}
+
+```{=html}
+<div class="calc-container" style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:20px; height:100%;">
+  <div style="font-weight:700; color:#1e293b; font-size:1.05rem; margin-bottom:6px;">Additive Factor Contributions (OLS β × ΔX)</div>
+  <div style="font-size:0.84rem; color:#64748b; margin-bottom:14px;">Exact mathematical decomposition of how modified inputs change projected cost from the baseline ($6,714.95).</div>
+
+  <div id="impactBarsContainer" style="display:flex; flex-direction:column; gap:10px; margin-bottom:16px;">
+    <!-- Rendered dynamically by updateWhatIf() -->
+  </div>
+
+  <div style="background:#f8fafc; border-left:4px solid #3b82f6; padding:10px 14px; border-radius:4px; font-size:0.82rem; color:#334155; line-height:1.5;">
+    <strong>Academic Note: Association vs. Causal Inference:</strong>
+    These factor contributions are computed directly from the Ordinary Least Squares regression coefficients ($\Delta\hat{Y} = \sum \beta_i \Delta X_i$). They represent observational statistical associations observed across the cross-sectional dataset of 1,337 beneficiaries, rather than guaranteed individualized clinical treatment effects.
+  </div>
+</div>
+```
+
+## Row
+
+### Two-Customer Side-by-Side Comparison {width=100%}
+
+```{=html}
+<div class="calc-container" style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:22px;">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
+    <div>
+      <div style="font-weight:700; color:#1e293b; font-size:1.1rem;">Comparative Policyholder Assessment</div>
+      <div style="font-size:0.85rem; color:#64748b;">Compare two distinct customer profiles with side-by-side cost projections, 95% prediction intervals, and risk tiers.</div>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button onclick="loadComparePreset('smoker_vs_nonsmoker')" style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; font-size:0.78rem; padding:5px 10px; cursor:pointer; color:#334155; font-weight:600;">Preset: Smoker vs Non-Smoker</button>
+      <button onclick="loadComparePreset('healthy_vs_senior')" style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; font-size:0.78rem; padding:5px 10px; cursor:pointer; color:#334155; font-weight:600;">Preset: Young Healthy vs Senior</button>
+      <button onclick="loadComparePreset('obese_vs_normal')" style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; font-size:0.78rem; padding:5px 10px; cursor:pointer; color:#334155; font-weight:600;">Preset: Obese vs Normal BMI</button>
+    </div>
+  </div>
+
+  <div style="display:grid; grid-template-columns:1fr 220px 1fr; gap:18px; align-items:start;">
+    <!-- Customer A Form & Card -->
+    <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:16px;">
+      <div style="font-weight:700; color:#2563eb; font-size:0.95rem; margin-bottom:12px; border-bottom:1px solid #e2e8f0; padding-bottom:6px;">Customer Profile A</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
+        <div>
+          <label style="font-size:0.80rem; font-weight:600; color:#475569; display:block;">Age: <span id="cA_ageVal">28</span></label>
+          <input type="range" id="cA_age" min="18" max="65" value="28" style="width:100%;" oninput="updateTwoCustomer()">
+        </div>
+        <div>
+          <label style="font-size:0.80rem; font-weight:600; color:#475569; display:block;">BMI: <span id="cA_bmiVal">23.5</span></label>
+          <input type="range" id="cA_bmi" min="16" max="52" value="23.5" step="0.5" style="width:100%;" oninput="updateTwoCustomer()">
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
+        <div>
+          <label style="font-size:0.80rem; font-weight:600; color:#475569; display:block;">Sex:</label>
+          <select id="cA_sex" style="width:100%; font-size:0.82rem; padding:4px;" onchange="updateTwoCustomer()">
+            <option value="female" selected>Female</option>
+            <option value="male">Male</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:0.80rem; font-weight:600; color:#475569; display:block;">Smoker:</label>
+          <select id="cA_smoker" style="width:100%; font-size:0.82rem; padding:4px; font-weight:600;" onchange="updateTwoCustomer()">
+            <option value="no" selected>No</option>
+            <option value="yes">Yes</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
+        <div>
+          <label style="font-size:0.80rem; font-weight:600; color:#475569; display:block;">Children:</label>
+          <select id="cA_children" style="width:100%; font-size:0.82rem; padding:4px;" onchange="updateTwoCustomer()">
+            <option value="0" selected>0</option>
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:0.80rem; font-weight:600; color:#475569; display:block;">Region:</label>
+          <select id="cA_region" style="width:100%; font-size:0.82rem; padding:4px;" onchange="updateTwoCustomer()">
+            <option value="northeast" selected>Northeast</option>
+            <option value="northwest">Northwest</option>
+            <option value="southeast">Southeast</option>
+            <option value="southwest">Southwest</option>
+          </select>
+        </div>
+      </div>
+      <div style="background:white; border:1px solid #cbd5e1; border-radius:6px; padding:12px; text-align:center;">
+        <div style="font-size:0.75rem; font-weight:700; color:#64748b; text-transform:uppercase;">Customer A Projected Cost</div>
+        <div id="cA_charge" style="font-size:1.6rem; font-weight:800; color:#2563eb; margin:3px 0;">$3,225.24</div>
+        <div id="cA_ci" style="font-size:0.78rem; color:#64748b; margin-bottom:4px;">95% PI: [$0.00 – $15,122.24]</div>
+        <div id="cA_tier" style="display:inline-block; font-size:0.75rem; font-weight:600; padding:2px 8px; border-radius:12px; background:#10b981; color:white;">Tier 1: Low Cost Burden</div>
+      </div>
+    </div>
+
+    <!-- Middle Delta Comparison Card -->
+    <div style="background:#ffffff; border:2px solid #2563eb; border-radius:8px; padding:16px; text-align:center; box-shadow:0 4px 6px -1px rgba(0,0,0,0.05); align-self:center;">
+      <div style="font-size:0.76rem; font-weight:700; color:#64748b; text-transform:uppercase;">Comparative Cost Gap</div>
+      <div id="cmpDelta" style="font-size:1.7rem; font-weight:800; color:#0f172a; margin:6px 0;">+$27,330.40</div>
+      <div id="cmpMultiple" style="font-size:0.88rem; font-weight:700; color:#2563eb; margin-bottom:8px;">Customer B is 9.47× Customer A</div>
+      <div style="font-size:0.75rem; color:#475569; border-top:1px solid #e2e8f0; padding-top:6px;">
+        <strong>Dominant Driver:</strong><br>
+        <span id="cmpDriver" style="color:#d97706; font-weight:700;">Smoking Status (+23,847)</span>
+      </div>
+    </div>
+
+    <!-- Customer B Form & Card -->
+    <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:16px;">
+      <div style="font-weight:700; color:#dc2626; font-size:0.95rem; margin-bottom:12px; border-bottom:1px solid #e2e8f0; padding-bottom:6px;">Customer Profile B</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
+        <div>
+          <label style="font-size:0.80rem; font-weight:600; color:#475569; display:block;">Age: <span id="cB_ageVal">45</span></label>
+          <input type="range" id="cB_age" min="18" max="65" value="45" style="width:100%;" oninput="updateTwoCustomer()">
+        </div>
+        <div>
+          <label style="font-size:0.80rem; font-weight:600; color:#475569; display:block;">BMI: <span id="cB_bmiVal">34.0</span></label>
+          <input type="range" id="cB_bmi" min="16" max="52" value="34.0" step="0.5" style="width:100%;" oninput="updateTwoCustomer()">
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
+        <div>
+          <label style="font-size:0.80rem; font-weight:600; color:#475569; display:block;">Sex:</label>
+          <select id="cB_sex" style="width:100%; font-size:0.82rem; padding:4px;" onchange="updateTwoCustomer()">
+            <option value="female">Female</option>
+            <option value="male" selected>Male</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:0.80rem; font-weight:600; color:#475569; display:block;">Smoker:</label>
+          <select id="cB_smoker" style="width:100%; font-size:0.82rem; padding:4px; font-weight:600;" onchange="updateTwoCustomer()">
+            <option value="no">No</option>
+            <option value="yes" selected>Yes</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
+        <div>
+          <label style="font-size:0.80rem; font-weight:600; color:#475569; display:block;">Children:</label>
+          <select id="cB_children" style="width:100%; font-size:0.82rem; padding:4px;" onchange="updateTwoCustomer()">
+            <option value="0">0</option>
+            <option value="1">1</option>
+            <option value="2" selected>2</option>
+            <option value="3">3</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:0.80rem; font-weight:600; color:#475569; display:block;">Region:</label>
+          <select id="cB_region" style="width:100%; font-size:0.82rem; padding:4px;" onchange="updateTwoCustomer()">
+            <option value="northeast">Northeast</option>
+            <option value="northwest">Northwest</option>
+            <option value="southeast" selected>Southeast</option>
+            <option value="southwest">Southwest</option>
+          </select>
+        </div>
+      </div>
+      <div style="background:white; border:1px solid #cbd5e1; border-radius:6px; padding:12px; text-align:center;">
+        <div style="font-size:0.75rem; font-weight:700; color:#64748b; text-transform:uppercase;">Customer B Projected Cost</div>
+        <div id="cB_charge" style="font-size:1.6rem; font-weight:800; color:#dc2626; margin:3px 0;">$34,784.84</div>
+        <div id="cB_ci" style="font-size:0.78rem; color:#64748b; margin-bottom:4px;">95% PI: [$22,887.84 – $46,681.84]</div>
+        <div id="cB_tier" style="display:inline-block; font-size:0.75rem; font-weight:600; padding:2px 8px; border-radius:12px; background:#ef4444; color:white;">Tier 4: High / Catastrophic</div>
+      </div>
+    </div>
+  </div>
+</div>
+```
+
+## Row
+
+### Model Reliability & Statistical Interpretations {width=50%}
+
+::: {.card-body}
+#### Reliability Metrics in Plain Language
+
+1. **Multiple R² = 75.07%:**
+   - *What it means:* Three-quarters (75.07%) of the variance in annual medical charges across all policyholders is explained by the combination of age, sex, BMI, children, smoking status, and region.
+   - *Academic quality:* Demonstrates high explanatory power for cross-sectional socioeconomic and healthcare data.
+2. **Adjusted R² = 74.92%:**
+   - *What it means:* The adjusted metric penalizes the addition of non-informative variables. The fact that adjusted R² is almost identical to multiple R² confirms that each included predictor contributes meaningful signal without overfitting.
+3. **Root Mean Squared Error (RMSE) = \$6,043.85:**
+   - *What it means:* RMSE is the sample standard deviation of the model residuals ($\sqrt{\frac{1}{N}\sum (y_i - \hat{y}_i)^2}$). By squaring error terms before taking the average, RMSE penalizes large prediction outliers disproportionately compared to small deviations.
+4. **Mean Absolute Error (MAE) = \$4,173.49:**
+   - *What it means:* MAE represents the arithmetic mean of absolute prediction errors ($\frac{1}{N}\sum |y_i - \hat{y}_i|$). Because individual errors are weighted linearly without squaring, MAE provides an uninflated, typical measure of expected dollar error across individual beneficiaries.
+:::
+
+### Model Limitations & Actuarial Notice {width=50%}
+
+::: {.card-body}
+#### Critical Model Limitations & Boundary Conditions
+
+1. **Additivity & Linearity Assumption:**
+   - The linear model assumes factors operate independently. In actual healthcare, smoking interacts multiplicatively with BMI (obese smokers have compounded clinical risk far beyond simple addition).
+2. **Absence of Clinical & Diagnostic History:**
+   - Real insurance underwriting relies heavily on ICD-10 diagnosis codes, prescription drug utilization, chronic disease histories (diabetes, hypertension, cancer), and family health history—variables absent from this educational dataset.
+3. **Cross-Sectional vs. Longitudinal Data:**
+   - Predictions reflect a snapshot in time. The model does not track health improvements over time or the decay rate of healthcare risk following tobacco cessation.
+4. **Educational Scope:**
+   - This laboratory is designed exclusively for 5th-Semester B.Tech Computer Science & Engineering (Data Analytics) academic evaluation. It is **not** an authorized clinical or commercial underwriting platform.
+:::
+
+```{=html}
+<script>
+// Exact OLS Regression Parameters from R Model (insurance_model.rds)
+const MODEL_COEFFS = {
+  intercept: -11936.5575,
+  age: 256.7646,
+  sexmale: -129.4815,
+  bmi: 339.2504,
+  children: 474.8205,
+  smokeryes: 23847.3288,
+  regionnorthwest: -349.2265,
+  regionsoutheast: -1035.2656,
+  regionsouthwest: -960.0814
+};
+
+// Variance-Covariance Matrix from lm(charges ~ age + sex + bmi + children + smoker + region)
+const VCOV_MATRIX = [
+  [976593.459787, -4409.594946, -43608.911737, -22073.755916, -15284.704550, -38830.948669, -112939.059478, -20202.443560, -80979.519873],
+  [-4409.594946, 141.900876, 94.722836, -39.892158, -65.676269, 107.426816, 12.944251, 207.563849, 39.699584],
+  [-43608.911737, 94.722836, 111019.023105, -444.063092, -821.058044, -10391.843480, 836.094350, 547.737663, 569.917094],
+  [-22073.755916, -39.892158, -444.063092, 818.604633, -51.578072, 174.404488, -12.225707, -3437.129397, -1148.346180],
+  [-15284.704550, -65.676269, -821.058044, -51.578072, 19015.568304, -553.354148, -2017.908083, 171.305716, -1742.356546],
+  [-38830.948669, 107.426816, -10391.843480, 174.404488, -553.354148, 170856.489623, 4705.020264, -7907.278250, 4608.467494],
+  [-112939.059478, 12.944251, 836.094350, -12.225707, -2017.908083, 4705.020264, 227360.930982, 113350.130344, 113846.925386],
+  [-20202.443560, 207.563849, 547.737663, -3437.129397, 171.305716, -7907.278250, 113350.130344, 229313.568157, 118118.339747],
+  [-80979.519873, 39.699584, 569.917094, -1148.346180, -1742.356546, 4608.467494, 113846.925386, 118118.339747, 228585.289621]
+];
+const SIGMA_SQ = 36775676.678485;
+const T_CRIT_95 = 1.961752; // Student t critical value for df = 1328 at alpha = 0.05
+
+// Exact prediction and 95% prediction interval matching predict.lm(interval = "prediction")
+function calcExactPrediction(age, sex, bmi, children, smoker, region) {
+  const x = [
+    1.0,
+    age,
+    sex === 'male' ? 1.0 : 0.0,
+    bmi,
+    children,
+    smoker === 'yes' ? 1.0 : 0.0,
+    region === 'northwest' ? 1.0 : 0.0,
+    region === 'southeast' ? 1.0 : 0.0,
+    region === 'southwest' ? 1.0 : 0.0
+  ];
+  
+  let fit = 0.0;
+  const betas = [
+    MODEL_COEFFS.intercept,
+    MODEL_COEFFS.age,
+    MODEL_COEFFS.sexmale,
+    MODEL_COEFFS.bmi,
+    MODEL_COEFFS.children,
+    MODEL_COEFFS.smokeryes,
+    MODEL_COEFFS.regionnorthwest,
+    MODEL_COEFFS.regionsoutheast,
+    MODEL_COEFFS.regionsouthwest
+  ];
+  for (let i = 0; i < 9; i++) {
+    fit += x[i] * betas[i];
+  }
+
+  // Leverage variance component: x0 %*% V %*% x0^T
+  let var_mean = 0.0;
+  for (let i = 0; i < 9; i++) {
+    let row_dot = 0.0;
+    for (let j = 0; j < 9; j++) {
+      row_dot += x[j] * VCOV_MATRIX[i][j];
+    }
+    var_mean += x[i] * row_dot;
+  }
+  
+  // Total prediction standard error: sqrt(var_mean + sigma^2)
+  const se_pred = Math.sqrt(var_mean + SIGMA_SQ);
+  const lwr = fit - T_CRIT_95 * se_pred;
+  const upr = fit + T_CRIT_95 * se_pred;
+  
+  return {
+    raw_fit: fit,
+    fit: Math.max(0, fit),
+    lwr: Math.max(0, lwr),
+    upr: Math.max(0, upr),
+    raw_lwr: lwr,
+    raw_upr: upr,
+    se_fit: Math.sqrt(var_mean),
+    se_pred: se_pred
+  };
+}
+
+function calcRawCharge(age, sex, bmi, children, smoker, region) {
+  return calcExactPrediction(age, sex, bmi, children, smoker, region).raw_fit;
+}
+
+function getTierInfo(charge) {
+  if (charge <= 4746.35) {
+    return { name: "Tier 1: Low Cost Burden", color: "#10b981", range: "<= $4,746.34" };
+  } else if (charge <= 9386.16) {
+    return { name: "Tier 2: Moderate Baseline", color: "#3b82f6", range: "$4,746.34 – $9,386.16" };
+  } else if (charge <= 16657.72) {
+    return { name: "Tier 3: Elevated Cost", color: "#f59e0b", range: "$9,386.16 – $16,657.72" };
+  } else {
+    return { name: "Tier 4: High / Catastrophic", color: "#ef4444", range: "> $16,657.72" };
+  }
+}
+
+// Baseline fixed values
+const BASELINE_PROF = {
+  age: 35,
+  sex: 'male',
+  bmi: 28.5,
+  children: 1,
+  smoker: 'no',
+  region: 'northwest'
+};
+const BASELINE_CHARGE = calcRawCharge(35, 'male', 28.5, 1, 'no', 'northwest'); // 6714.95
+
+function updateWhatIf() {
+  const age = parseFloat(document.getElementById('wiAge').value);
+  const bmi = parseFloat(document.getElementById('wiBmi').value);
+  const smoker = document.getElementById('wiSmoker').value;
+  const children = parseInt(document.getElementById('wiChildren').value);
+  const sex = document.getElementById('wiSex').value;
+  const region = document.getElementById('wiRegion').value;
+
+  document.getElementById('wiAgeVal').innerText = age;
+  document.getElementById('wiBmiVal').innerText = bmi.toFixed(1);
+
+  const modRaw = calcRawCharge(age, sex, bmi, children, smoker, region);
+  const modEst = Math.max(0, modRaw);
+  const delta = modEst - BASELINE_CHARGE;
+  const pct = (delta / BASELINE_CHARGE) * 100;
+
+  document.getElementById('wiEstCost').innerText = '$' + modEst.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const deltaSign = delta >= 0 ? '+$' : '-$';
+  const deltaColor = delta > 0 ? '#dc2626' : (delta < 0 ? '#16a34a' : '#64748b');
+  document.getElementById('wiNetDelta').innerHTML = `<span style="color:${deltaColor}">Net Delta: ${deltaSign}${Math.abs(delta).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)</span>`;
+
+  const tier = getTierInfo(modEst);
+  const badgeEl = document.getElementById('wiTierBadge');
+  badgeEl.innerText = tier.name;
+  badgeEl.style.background = tier.color;
+
+  // Factor contributions
+  const deltaSmoker = MODEL_COEFFS.smokeryes * ((smoker === 'yes' ? 1 : 0) - (BASELINE_PROF.smoker === 'yes' ? 1 : 0));
+  const deltaBmi = MODEL_COEFFS.bmi * (bmi - BASELINE_PROF.bmi);
+  const deltaAge = MODEL_COEFFS.age * (age - BASELINE_PROF.age);
+  const deltaChildren = MODEL_COEFFS.children * (children - BASELINE_PROF.children);
+  const deltaSex = MODEL_COEFFS.sexmale * ((sex === 'male' ? 1 : 0) - (BASELINE_PROF.sex === 'male' ? 1 : 0));
+
+  function regVal(r) {
+    if (r === 'northwest') return MODEL_COEFFS.regionnorthwest;
+    if (r === 'southeast') return MODEL_COEFFS.regionsoutheast;
+    if (r === 'southwest') return MODEL_COEFFS.regionsouthwest;
+    return 0;
+  }
+  const deltaRegion = regVal(region) - regVal(BASELINE_PROF.region);
+
+  const factors = [
+    { name: "Smoking Status", val: deltaSmoker, subtitle: `${BASELINE_PROF.smoker} → ${smoker}` },
+    { name: "Body Mass Index", val: deltaBmi, subtitle: `${BASELINE_PROF.bmi} → ${bmi} kg/m²` },
+    { name: "Beneficiary Age", val: deltaAge, subtitle: `${BASELINE_PROF.age} → ${age} yrs` },
+    { name: "Children Covered", val: deltaChildren, subtitle: `${BASELINE_PROF.children} → ${children}` },
+    { name: "Geographic Region", val: deltaRegion, subtitle: `${BASELINE_PROF.region} → ${region}` },
+    { name: "Biological Sex", val: deltaSex, subtitle: `${BASELINE_PROF.sex} → ${sex}` }
+  ];
+
+  // Render Horizontal Impact Bars
+  const maxAbs = Math.max(...factors.map(f => Math.abs(f.val)), 100);
+  let barsHtml = '';
+  factors.forEach(f => {
+    const isPos = f.val > 0.5;
+    const isNeg = f.val < -0.5;
+    const barWidth = Math.min(100, (Math.abs(f.val) / maxAbs) * 100);
+    const barColor = isPos ? '#ef4444' : (isNeg ? '#10b981' : '#94a3b8');
+    const sign = isPos ? '+$' : (isNeg ? '-$' : '$');
+    const valStr = `${sign}${Math.abs(f.val).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+
+    barsHtml += `
+      <div style="font-size:0.83rem;">
+        <div style="display:flex; justify-content:space-between; margin-bottom:2px;">
+          <span><strong>${f.name}</strong> <span style="color:#64748b; font-size:0.78rem;">(${f.subtitle})</span></span>
+          <span style="font-weight:700; color:${barColor};">${valStr}</span>
+        </div>
+        <div style="background:#f1f5f9; height:10px; border-radius:5px; overflow:hidden; display:flex;">
+          <div style="width:${barWidth}%; background:${barColor}; height:100%; border-radius:5px; transition: width 0.3s ease;"></div>
+        </div>
+      </div>
+    `;
+  });
+
+  document.getElementById('impactBarsContainer').innerHTML = barsHtml;
+}
+
+function resetWhatIf() {
+  document.getElementById('wiAge').value = 35;
+  document.getElementById('wiBmi').value = 28.5;
+  document.getElementById('wiSmoker').value = 'no';
+  document.getElementById('wiChildren').value = 1;
+  document.getElementById('wiSex').value = 'male';
+  document.getElementById('wiRegion').value = 'northwest';
+  updateWhatIf();
+}
+
+function updateTwoCustomer() {
+  const a_age = parseFloat(document.getElementById('cA_age').value);
+  const a_bmi = parseFloat(document.getElementById('cA_bmi').value);
+  const a_sex = document.getElementById('cA_sex').value;
+  const a_smoker = document.getElementById('cA_smoker').value;
+  const a_children = parseInt(document.getElementById('cA_children').value);
+  const a_region = document.getElementById('cA_region').value;
+
+  document.getElementById('cA_ageVal').innerText = a_age;
+  document.getElementById('cA_bmiVal').innerText = a_bmi.toFixed(1);
+
+  const a_pred = calcExactPrediction(a_age, a_sex, a_bmi, a_children, a_smoker, a_region);
+  const a_est = a_pred.fit;
+  const a_low = a_pred.lwr;
+  const a_upr = a_pred.upr;
+  const a_tier = getTierInfo(a_est);
+
+  document.getElementById('cA_charge').innerText = '$' + a_est.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  document.getElementById('cA_ci').innerText = `95% PI: [$${a_low.toLocaleString('en-US', {maximumFractionDigits:0})} – $${a_upr.toLocaleString('en-US', {maximumFractionDigits:0})}]`;
+  const a_tierEl = document.getElementById('cA_tier');
+  a_tierEl.innerText = a_tier.name;
+  a_tierEl.style.background = a_tier.color;
+
+  const b_age = parseFloat(document.getElementById('cB_age').value);
+  const b_bmi = parseFloat(document.getElementById('cB_bmi').value);
+  const b_sex = document.getElementById('cB_sex').value;
+  const b_smoker = document.getElementById('cB_smoker').value;
+  const b_children = parseInt(document.getElementById('cB_children').value);
+  const b_region = document.getElementById('cB_region').value;
+
+  document.getElementById('cB_ageVal').innerText = b_age;
+  document.getElementById('cB_bmiVal').innerText = b_bmi.toFixed(1);
+
+  const b_pred = calcExactPrediction(b_age, b_sex, b_bmi, b_children, b_smoker, b_region);
+  const b_est = b_pred.fit;
+  const b_low = b_pred.lwr;
+  const b_upr = b_pred.upr;
+  const b_tier = getTierInfo(b_est);
+
+  document.getElementById('cB_charge').innerText = '$' + b_est.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  document.getElementById('cB_ci').innerText = `95% PI: [$${b_low.toLocaleString('en-US', {maximumFractionDigits:0})} – $${b_upr.toLocaleString('en-US', {maximumFractionDigits:0})}]`;
+  const b_tierEl = document.getElementById('cB_tier');
+  b_tierEl.innerText = b_tier.name;
+  b_tierEl.style.background = b_tier.color;
+
+  // Comparison
+  const delta = b_est - a_est;
+  const multiple = a_est > 0 ? (b_est / a_est).toFixed(2) : 'N/A';
+  const sign = delta >= 0 ? '+$' : '-$';
+
+  document.getElementById('cmpDelta').innerText = `${sign}${Math.abs(delta).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+  document.getElementById('cmpMultiple').innerText = delta >= 0 ? `Customer B is ${multiple}× Customer A` : `Customer A is ${(a_est/b_est).toFixed(2)}× Customer B`;
+
+  // Find dominant driver
+  const smokerDiff = MODEL_COEFFS.smokeryes * ((b_smoker === 'yes' ? 1 : 0) - (a_smoker === 'yes' ? 1 : 0));
+  const bmiDiff = MODEL_COEFFS.bmi * (b_bmi - a_bmi);
+  const ageDiff = MODEL_COEFFS.age * (b_age - a_age);
+  const childDiff = MODEL_COEFFS.children * (b_children - a_children);
+
+  const diffs = [
+    { name: 'Smoking Status', val: smokerDiff },
+    { name: 'Body Mass Index', val: bmiDiff },
+    { name: 'Age Gap', val: ageDiff },
+    { name: 'Children Count', val: childDiff }
+  ];
+  diffs.sort((x, y) => Math.abs(y.val) - Math.abs(x.val));
+  const topDiff = diffs[0];
+  const topSign = topDiff.val >= 0 ? '+$' : '-$';
+  document.getElementById('cmpDriver').innerText = `${topDiff.name} (${topSign}${Math.abs(Math.round(topDiff.val)).toLocaleString()})`;
+}
+
+function loadComparePreset(preset) {
+  if (preset === 'smoker_vs_nonsmoker') {
+    document.getElementById('cA_age').value = 35;
+    document.getElementById('cA_bmi').value = 28.0;
+    document.getElementById('cA_sex').value = 'male';
+    document.getElementById('cA_smoker').value = 'no';
+    document.getElementById('cA_children').value = 1;
+    document.getElementById('cA_region').value = 'northeast';
+
+    document.getElementById('cB_age').value = 35;
+    document.getElementById('cB_bmi').value = 28.0;
+    document.getElementById('cB_sex').value = 'male';
+    document.getElementById('cB_smoker').value = 'yes';
+    document.getElementById('cB_children').value = 1;
+    document.getElementById('cB_region').value = 'northeast';
+  } else if (preset === 'healthy_vs_senior') {
+    document.getElementById('cA_age').value = 22;
+    document.getElementById('cA_bmi').value = 21.5;
+    document.getElementById('cA_sex').value = 'female';
+    document.getElementById('cA_smoker').value = 'no';
+    document.getElementById('cA_children').value = 0;
+    document.getElementById('cA_region').value = 'northwest';
+
+    document.getElementById('cB_age').value = 62;
+    document.getElementById('cB_bmi').value = 32.0;
+    document.getElementById('cB_sex').value = 'male';
+    document.getElementById('cB_smoker').value = 'yes';
+    document.getElementById('cB_children').value = 2;
+    document.getElementById('cB_region').value = 'southeast';
+  } else if (preset === 'obese_vs_normal') {
+    document.getElementById('cA_age').value = 40;
+    document.getElementById('cA_bmi').value = 22.0;
+    document.getElementById('cA_sex').value = 'female';
+    document.getElementById('cA_smoker').value = 'no';
+    document.getElementById('cA_children').value = 1;
+    document.getElementById('cA_region').value = 'southwest';
+
+    document.getElementById('cB_age').value = 40;
+    document.getElementById('cB_bmi').value = 36.5;
+    document.getElementById('cB_sex').value = 'female';
+    document.getElementById('cB_smoker').value = 'no';
+    document.getElementById('cB_children').value = 1;
+    document.getElementById('cB_region').value = 'southwest';
+  }
+  updateTwoCustomer();
+}
+
+// Initial triggers
+document.addEventListener("DOMContentLoaded", function() {
+  updateWhatIf();
+  updateTwoCustomer();
+});
+setTimeout(function() {
+  updateWhatIf();
+  updateTwoCustomer();
+}, 200);
+</script>
+```
+

@@ -1,0 +1,47 @@
+---
+title: "Multiple Linear Regression Analysis"
+subtitle: "Medical Insurance Cost Analysis and Prediction Using R"
+format:
+  html:
+    theme: cosmo
+    toc: true
+---
+
+# Multiple Linear Regression Analysis
+
+A multiple linear regression model was trained using Ordinary Least Squares (OLS) to predict individual annual healthcare charges.
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+data_path <- if (file.exists("../output/insurance_cleaned.csv")) "../output/insurance_cleaned.csv" else "output/insurance_cleaned.csv"
+insurance <- read.csv(data_path, stringsAsFactors = TRUE)
+
+model <- lm(charges ~ age + sex + bmi + children + smoker + region, data = insurance)
+mod_sum <- summary(model)
+```
+
+## 1. Regression Equation
+
+$$\begin{aligned}
+\text{Charges} &= -11936.56 + 256.76 \times \text{age} - 129.48 \times (\text{sex} == \text{male}) \\
+&+ 339.25 \times \text{bmi} + 474.82 \times \text{children} + 23847.33 \times (\text{smoker} == \text{yes}) \\
+&- 349.23 \times (\text{region} == \text{northwest}) - 1035.27 \times (\text{region} == \text{southeast}) \\
+&- 960.08 \times (\text{region} == \text{southwest})
+\end{aligned}$$
+
+## 2. Model Performance Metrics
+
+- **Multiple $R^2$:** 0.7507 (75.07% of charge variance explained)
+- **Adjusted $R^2$:** 0.7492
+- **Residual Standard Error (RSE):** \$6,064.30 on 1,328 DF
+- **F-statistic:** 499.99 on 8 and 1,328 DF ($p < 2.2 \times 10^{-16}$)
+- **Root Mean Squared Error (RMSE):** \$6,043.85
+- **Mean Absolute Error (MAE):** \$4,173.49
+
+## 3. Key Coefficient Interpretations
+
+1. **Smoker (Yes):** Holding all other covariates constant, smoking adds **+\$23,847.33** to estimated annual medical charges ($p < 2 \times 10^{-16}$).
+2. **BMI:** Each 1-unit increase in BMI increases predicted charges by **+\$339.25** ($p < 2 \times 10^{-16}$).
+3. **Age:** Each additional year of age increases predicted charges by **+\$256.76** ($p < 2 \times 10^{-16}$).
+4. **Children:** Each additional child covered adds **+\$474.82** ($p = 0.0006$).
+5. **Sex (Male):** Not statistically significant ($p = 0.6976$).

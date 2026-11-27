@@ -1,0 +1,12 @@
+project:
+  title: "Medical Insurance Cost Analysis and Prediction"
+  render:
+    - "dashboard/index.qmd"
+
+format:
+  dashboard:
+    theme: cosmo
+    logo: false
+    nav-buttons:
+      - icon: github
+        href: https://github.com

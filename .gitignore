@@ -1,0 +1,34 @@
+# History and Workspace files
+.Rhistory
+.RData
+.RDataTmp
+.Ruserdata
+
+# RStudio / IDE files
+.Rproj.user/
+*.Rproj
+
+# Quarto build cache
+.quarto/
+
+# OS-generated metadata
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+[Dd]esktop.ini
+
+# Temporary files and logs
+*.tmp
+*.log
+
+# Unrelated subproject and directories
+retail-sales-analytics/
+Medical-Insurance-Analytics/
+reports/
+
+/.quarto/
+**/*.quarto_ipynb
